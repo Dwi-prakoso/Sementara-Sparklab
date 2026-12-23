@@ -1,0 +1,1 @@
+var e=`/images/figma/pgj-arrow-up-circle.svg`;export{e as t};

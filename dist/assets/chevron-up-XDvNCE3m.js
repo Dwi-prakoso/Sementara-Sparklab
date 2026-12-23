@@ -1,0 +1,1 @@
+import{u as e}from"./index-CeL1l4b4.js";var t=e({name:`chevron-up`,size:24,node:[[`path`,{d:`m18 15-6-6-6 6`,key:`153udz`}]]});export{t};

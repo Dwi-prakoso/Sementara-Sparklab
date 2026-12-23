@@ -1,0 +1,1 @@
+var e=`/images/figma/pgj-modul-book.svg`;export{e as t};

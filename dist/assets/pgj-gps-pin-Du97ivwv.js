@@ -1,0 +1,1 @@
+var e=`/images/figma/pgj-gps-pin.svg`;export{e as t};
