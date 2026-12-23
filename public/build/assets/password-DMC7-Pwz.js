@@ -1,0 +1,1 @@
+var e=(e,t=`get`)=>{let n=()=>({url:e,method:t});return n.url=()=>e,n.form=()=>({action:e,method:t}),n},t=e(`/forgot-password`),n=e(`/forgot-password`,`post`),r=e(`/reset-password`,`post`);export{t as n,r,n as t};
