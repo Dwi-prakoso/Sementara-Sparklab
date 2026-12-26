@@ -26,7 +26,7 @@ import { kompresFileGambar } from '@/lib/kompresFoto';
 const { penggunaAktif, navigasiKe, masukBypass, keluarKeMasuk } = useNavigasiSparklab();
 const { resolvedAppearance, updateAppearance } = useAppearance();
 const { simulasiLokasi } = useBerandaPengajar();
-const { fotoProfilPengajar, simpanFotoProfilPengajar } = useStoreSparklab();
+const { fotoProfilPengajar, sesiPengajar, simpanFotoProfilPengajar } = useStoreSparklab();
 
 const inputFotoProfilRef = ref<HTMLInputElement | null>(null);
 
@@ -354,6 +354,21 @@ onMounted(() => {
                             Di Luar Radius
                         </button>
                     </div>
+                    <button
+                        type="button"
+                        class="spark-tekan mt-2 flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-[11px] font-semibold transition-colors"
+                        :class="
+                            sesiPengajar.adaAbsensiKemarinTertunda
+                                ? 'bg-amber-500 text-white'
+                                : 'bg-white text-[#1b2559] hover:bg-amber-50 dark:bg-slate-900 dark:text-slate-200'
+                        "
+                        @click="sesiPengajar.adaAbsensiKemarinTertunda = !sesiPengajar.adaAbsensiKemarinTertunda"
+                    >
+                        <span>Simulasi Status Ke-4 (Lupa Check-out Kemarin)</span>
+                        <span class="font-bold uppercase">
+                            {{ sesiPengajar.adaAbsensiKemarinTertunda ? 'ON' : 'OFF' }}
+                        </span>
+                    </button>
                 </div>
 
                 <button

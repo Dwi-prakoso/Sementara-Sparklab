@@ -1,19 +1,19 @@
 ﻿<script setup lang="ts">
-import { ArrowRight, BookOpen, Building2 } from '@lucide/vue';
 import { computed, defineAsyncComponent, ref } from 'vue';
-import { useModulOperasionalAdmin } from '@/composables/admin/useModulOperasionalAdmin';
 import { useNavigasiSparklab } from '@/composables/useNavigasiSparklab';
 import { useStoreSparklab } from '@/composables/useStoreSparklab';
 import LayoutAdmin from '@/layouts/LayoutAdmin.vue';
-import KonfigurasiMapModal from '@/pages/admin/dashboard/KonfigurasiMapModal.vue';
+import { formatNominalFee, formatNominalPadat } from '@/lib/formatFee';
 import { useDashboardAdmin } from '@/pages/admin/dashboard/useDashboardAdmin';
 
-// Semua widget WAJIB lazy-load pakai defineAsyncComponent
 const PetaLokasiPengajar = defineAsyncComponent(
     () => import('@/components/widget/PetaLokasiPengajar.vue'),
 );
 const GrafikTrenKehadiran = defineAsyncComponent(
     () => import('@/components/widget/GrafikTrenKehadiran.vue'),
+);
+const GrafikTrenMurid = defineAsyncComponent(
+    () => import('@/components/widget/GrafikTrenMurid.vue'),
 );
 const WidgetRingkasanAbsensi = defineAsyncComponent(
     () => import('@/components/widget/WidgetRingkasanAbsensi.vue'),
@@ -24,95 +24,53 @@ const TabelKaryawanExpand = defineAsyncComponent(
 
 const { navigasiKe } = useNavigasiSparklab();
 const { daftarMurid } = useStoreSparklab();
-const { tabAktifModul } = useModulOperasionalAdmin();
-
-function bukaShortcutModul(tab: 'modul' | 'kontrol'): void {
-    tabAktifModul.value = tab;
-    navigasiKe('/admin/modul');
-}
 
 const {
     konfigurasiMap,
     daftarPengajar,
     daftarAbsensi,
     trenKehadiran,
+    trenKehadiranMurid,
     ringkasanDashboard,
     modeAktif,
-    modalKonfigurasiTerbuka,
     jumlahPresensiValid,
     totalInsentifHariIni,
     aktivitasTerbaru,
     toggleMode,
-    bukaKonfigurasiMap,
-    tutupKonfigurasiMap,
-    perbaruiKonfigurasiMap,
     bukaMonitoringPengajar,
 } = useDashboardAdmin();
 
 const isPetaExpanded = ref(false);
 const isTrenExpanded = ref(false);
 
+// Asymmetric Balanced Bento Grid (Referensi Gambar 4: kecil + lebar + card tindih)
 const kelasKolomPeta = computed(() =>
     isPetaExpanded.value ? 'lg:col-span-12' : 'lg:col-span-3',
 );
 
 const kelasKolomTren = computed(() => {
     if (isPetaExpanded.value && isTrenExpanded.value) return 'lg:col-span-12';
-    if (isPetaExpanded.value && !isTrenExpanded.value) return 'lg:col-span-6';
+    if (isPetaExpanded.value && !isTrenExpanded.value) return 'lg:col-span-7';
     if (!isPetaExpanded.value && isTrenExpanded.value) return 'lg:col-span-9';
-    return 'lg:col-span-4';
+    return 'lg:col-span-5';
 });
 
 const kelasKolomRingkasan = computed(() => {
     if (isTrenExpanded.value) return 'lg:col-span-12';
-    if (isPetaExpanded.value) return 'lg:col-span-6';
-    return 'lg:col-span-5';
+    if (isPetaExpanded.value) return 'lg:col-span-5';
+    return 'lg:col-span-4';
 });
 
-const labelInsentifRingkas = computed(() => {
-    const nilai = totalInsentifHariIni.value;
-    if (nilai >= 1_000_000) {
-        return `${(nilai / 1_000_000).toFixed(2).replace('.', ',')} Jt`;
-    }
-    if (nilai >= 1_000) {
-        return `${Math.round(nilai / 1_000)} Rb`;
-    }
-    return `Rp${nilai}`;
-});
-
-function formatRupiahPadat(nominal: number): string {
-    return `Rp${nominal.toLocaleString('id-ID')}`;
-}
+const labelInsentifRingkas = computed(() =>
+    formatNominalPadat(totalInsentifHariIni.value),
+);
 </script>
 
 <template>
     <LayoutAdmin judul-halaman="Selamat Datang, Admin">
-        <!-- Shortcut Operasional Ringkas (Sebelum 4 Kartu KPI) -->
-        <div class="mb-4 flex flex-wrap items-center gap-2.5">
-            <button
-                type="button"
-                class="spark-tekan inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#1b2559] shadow-xs ring-1 ring-slate-200/70 transition-all hover:bg-[#075eff] hover:text-white hover:ring-[#075eff] dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-[#075eff] dark:hover:text-white"
-                @click="bukaShortcutModul('modul')"
-            >
-                <BookOpen class="size-3.5 shrink-0" />
-                <span>Kelola Modul (PDF/PPT/Canva)</span>
-                <ArrowRight class="size-3.5 opacity-70" />
-            </button>
-
-            <button
-                type="button"
-                class="spark-tekan inline-flex cursor-pointer items-center gap-2 rounded-full bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#1b2559] shadow-xs ring-1 ring-slate-200/70 transition-all hover:bg-[#111827] hover:text-white hover:ring-[#111827] dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-white dark:hover:text-[#111827]"
-                @click="bukaShortcutModul('kontrol')"
-            >
-                <Building2 class="size-3.5 shrink-0" />
-                <span>Stay Kantor &amp; Titip Absen</span>
-                <ArrowRight class="size-3.5 opacity-70" />
-            </button>
-        </div>
-
-        <!-- Baris 1: 4 Kartu KPI (Luar: Putih / Dark: Gelap; 2 Tengah: Hitam / Dark: Putih) -->
+        <!-- Baris 1: 4 Kartu KPI Utama (Luar: Putih / Dark: Gelap; 2 Tengah: Hitam / Dark: Putih) -->
         <div class="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <!-- KPI 1: Pengajar Hadir (Kartu Luar: Putih di Light Mode, Gelap di Dark Mode) -->
+            <!-- KPI 1: Pengajar Hadir -->
             <div
                 role="button"
                 tabindex="0"
@@ -175,7 +133,7 @@ function formatRupiahPadat(nominal: number): string {
                 </div>
             </div>
 
-            <!-- KPI 2: Presensi Valid (Kartu Tengah: Hitam di Light Mode, Putih di Dark Mode) -->
+            <!-- KPI 2: Presensi Valid (Kartu Tengah: Hitam di Light, Putih di Dark) -->
             <div
                 role="button"
                 tabindex="0"
@@ -220,7 +178,7 @@ function formatRupiahPadat(nominal: number): string {
                 </div>
             </div>
 
-            <!-- KPI 3: Murid Dipantau (Kartu Tengah: Hitam di Light Mode, Putih di Dark Mode) -->
+            <!-- KPI 3: Murid Dipantau (Kartu Tengah: Hitam di Light, Putih di Dark) -->
             <div
                 role="button"
                 tabindex="0"
@@ -287,7 +245,7 @@ function formatRupiahPadat(nominal: number): string {
                 </div>
             </div>
 
-            <!-- KPI 4: Estimasi Insentif (Kartu Luar: Putih di Light Mode, Gelap di Dark Mode) -->
+            <!-- KPI 4: Estimasi Insentif -->
             <div
                 role="button"
                 tabindex="0"
@@ -336,9 +294,9 @@ function formatRupiahPadat(nominal: number): string {
             </div>
         </div>
 
-        <!-- Panel Inline Expand Karyawan (Mendorong konten di bawahnya tanpa menyembunyikan widget lain) -->
+        <!-- Panel Inline Expand Karyawan -->
         <Transition name="spark-lipat">
-            <div v-if="modeAktif === 'karyawan'" class="mb-6">
+            <div v-if="modeAktif === 'karyawan'" class="mb-5">
                 <TabelKaryawanExpand
                     :daftar-pengajar="daftarPengajar"
                     @perkecil="toggleMode('karyawan')"
@@ -346,9 +304,9 @@ function formatRupiahPadat(nominal: number): string {
             </div>
         </Transition>
 
-        <!-- Baris 2 & 3 Selalu Tampil & Scrollable Alami: Grid 12-Kolom Independen -->
-        <div class="flex flex-col gap-6">
-            <!-- Baris 2: Lokasi Pengajar | Tren Kehadiran | Ringkasan Absensi -->
+        <!-- Asymmetric Balanced Bento Layout (Referensi Gambar 4) -->
+        <div class="flex flex-col gap-5">
+            <!-- Baris 2: Peta (3) | Tren Kehadiran Pengajar (5) | Ringkasan Absensi Card Tindih (4) -->
             <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
                 <div class="spark-resize" :class="kelasKolomPeta">
                     <PetaLokasiPengajar
@@ -378,138 +336,118 @@ function formatRupiahPadat(nominal: number): string {
                 </div>
             </div>
 
-            <!-- Baris 3: Aktivitas Terbaru (Selalu terlihat di bawah) -->
-            <section
-                class="spark-aktivitas-shadow rounded-[28px] bg-white p-5 sm:p-6 dark:bg-slate-900"
-            >
-                <!-- Header Tengah dengan Ikon Clipboard Figma -->
-                <div class="mb-5 flex flex-col items-center text-center">
-                    <div class="flex items-center gap-3">
-                        <div class="relative size-9 shrink-0">
-                            <img
-                                src="/images/figma/ikon-clipboard.svg"
-                                alt=""
-                                class="absolute inset-[8.33%_16.67%] size-auto max-h-full max-w-full"
-                            />
-                            <img
-                                src="/images/figma/ikon-clipboard-check.svg"
-                                alt=""
-                                class="absolute inset-[36.11%_55.56%_20.83%_30.56%] size-auto max-h-full max-w-full"
-                            />
-                            <img
-                                src="/images/figma/ikon-clipboard-lines.svg"
-                                alt=""
-                                class="absolute top-[41.67%] right-[30.56%] bottom-1/4 left-[58.33%] size-auto max-h-full max-w-full"
-                            />
+            <!-- Baris 3 (Asimetris Seimbang 5 + 7 seperti Referensi): Tren Kehadiran Murid (Line Gradient) | Aktivitas Terbaru -->
+            <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                <div class="lg:col-span-5">
+                    <GrafikTrenMurid
+                        :data-tren="trenKehadiranMurid"
+                        @buka-detail-murid="navigasiKe('/admin/murid')"
+                    />
+                </div>
+
+                <section
+                    class="spark-aktivitas-shadow flex flex-col justify-between rounded-[24px] bg-white p-5 sm:p-6 lg:col-span-7 dark:bg-slate-900"
+                >
+                    <div>
+                        <div class="mb-4 flex items-center justify-between gap-3">
+                            <div>
+                                <h3
+                                    class="text-lg font-bold tracking-[-0.2px] text-[#1b2559] sm:text-xl dark:text-white"
+                                >
+                                    Aktivitas Terbaru
+                                </h3>
+                                <p class="text-xs font-medium text-[#687d97] dark:text-slate-400">
+                                    Ringkasan presensi &amp; insentif pengajar hari ini
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                class="spark-tekan shrink-0 cursor-pointer rounded-full bg-[#075eff] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0048cb]"
+                                @click="bukaMonitoringPengajar"
+                            >
+                                Lihat Semua
+                            </button>
                         </div>
-                        <h3
-                            class="text-xl font-semibold tracking-[-0.3px] text-[#1b2559] sm:text-2xl dark:text-white"
+
+                        <!-- Header Tabel Biru Pill -->
+                        <div
+                            class="mb-2 hidden grid-cols-12 items-center gap-3 rounded-[14px] bg-[#075eff] px-4 py-2.5 text-[11px] font-bold tracking-wide text-white uppercase md:grid"
                         >
-                            Aktivitas Terbaru
-                        </h3>
-                    </div>
-                    <p class="mt-0.5 text-xs font-semibold text-[#1b2559]/75 sm:text-sm dark:text-slate-400">
-                        Ringkasan presensi dan insentif pengajar hari ini
-                    </p>
-                </div>
-
-                <!-- Header Tabel Biru Pill -->
-                <div
-                    class="mb-2 hidden grid-cols-12 items-center gap-4 rounded-[16px] bg-[#075eff] px-5 py-2.5 text-xs font-semibold text-white sm:text-sm md:grid"
-                >
-                    <div class="col-span-3">PENGAJAR</div>
-                    <div class="col-span-4">SEKOLAH</div>
-                    <div class="col-span-3">GPS</div>
-                    <div class="col-span-2 text-right">INSENTIF</div>
-                </div>
-
-                <!-- Baris Data Bergantian (#f4f7fe / white) -->
-                <div class="flex flex-col gap-2">
-                    <div
-                        v-for="(item, idx) in aktivitasTerbaru"
-                        :key="item.id"
-                        class="grid grid-cols-1 items-center gap-2 rounded-[14px] px-4 py-3 transition-colors hover:bg-[#e9edf7]/70 md:grid-cols-12 md:gap-4 md:px-5 dark:hover:bg-slate-800"
-                        :class="
-                            idx % 2 === 0
-                                ? 'bg-[#f4f7fe] dark:bg-slate-800/70'
-                                : 'bg-white dark:bg-slate-900'
-                        "
-                    >
-                        <div class="truncate text-sm font-semibold text-[#1b2559] md:col-span-3 dark:text-white">
-                            {{ item.namaPengajar }}
+                            <div class="col-span-3">Pengajar</div>
+                            <div class="col-span-4">Sekolah / Lokasi</div>
+                            <div class="col-span-2">GPS</div>
+                            <div class="col-span-3 text-right">Insentif</div>
                         </div>
-                        <div class="truncate text-sm font-semibold text-[#1b2559]/90 md:col-span-4 dark:text-slate-300">
-                            {{ item.namaSekolah }}
-                        </div>
-                        <div class="flex items-center gap-2 md:col-span-3">
-                            <img
-                                :src="
-                                    item.statusGps === 'Dalam Radius'
-                                        ? '/images/figma/ikon-gps-valid.svg'
-                                        : '/images/figma/ikon-gps-wrong.svg'
-                                "
-                                alt=""
-                                class="size-5 shrink-0"
-                            />
-                            <span
-                                class="text-sm font-semibold"
+
+                        <!-- Baris Data -->
+                        <div class="flex flex-col gap-2">
+                            <div
+                                v-for="(item, idx) in aktivitasTerbaru"
+                                :key="item.id"
+                                class="grid grid-cols-1 items-center gap-2 rounded-[14px] px-4 py-2.5 transition-colors hover:bg-[#e9edf7]/70 md:grid-cols-12 md:gap-3 dark:hover:bg-slate-800"
                                 :class="
-                                    item.statusGps === 'Dalam Radius'
-                                        ? 'text-[#005e33] dark:text-emerald-400'
-                                        : 'text-[#a40000] dark:text-rose-400'
+                                    idx % 2 === 0
+                                        ? 'bg-[#f4f7fe] dark:bg-slate-800/70'
+                                        : 'bg-white dark:bg-slate-900'
                                 "
                             >
-                                {{
-                                    item.statusGps === 'Dalam Radius'
-                                        ? 'Valid'
-                                        : 'Di luar radius'
-                                }}
-                            </span>
-                        </div>
-                        <div class="flex md:col-span-2 md:justify-end">
-                            <span
-                                class="inline-flex items-center justify-center rounded-[10px] px-3 py-1 text-xs font-semibold whitespace-nowrap text-white sm:text-sm"
-                                :class="
-                                    item.statusInsentif === 'Berinsentif'
-                                        ? 'bg-[#039202]'
-                                        : 'bg-[#d30d0d]'
-                                "
-                            >
-                                {{
-                                    item.statusInsentif === 'Berinsentif'
-                                        ? formatRupiahPadat(item.nominalInsentif)
-                                        : 'Tanpa insentif'
-                                }}
-                            </span>
+                                <div class="truncate text-xs font-bold text-[#1b2559] sm:text-sm md:col-span-3 dark:text-white">
+                                    {{ item.namaPengajar }}
+                                </div>
+                                <div class="truncate text-xs font-medium text-[#1b2559]/85 md:col-span-4 dark:text-slate-300">
+                                    {{ item.namaSekolah }}
+                                </div>
+                                <div class="flex items-center gap-1.5 md:col-span-2">
+                                    <img
+                                        :src="
+                                            item.statusGps === 'Dalam Radius'
+                                                ? '/images/figma/ikon-gps-valid.svg'
+                                                : '/images/figma/ikon-gps-wrong.svg'
+                                        "
+                                        alt=""
+                                        class="size-4 shrink-0"
+                                    />
+                                    <span
+                                        class="text-xs font-semibold"
+                                        :class="
+                                            item.statusGps === 'Dalam Radius'
+                                                ? 'text-[#005e33] dark:text-emerald-400'
+                                                : 'text-[#a40000] dark:text-rose-400'
+                                        "
+                                    >
+                                        {{ item.statusGps === 'Dalam Radius' ? 'Valid' : 'Luar' }}
+                                    </span>
+                                </div>
+                                <div class="flex md:col-span-3 md:justify-end">
+                                    <span
+                                        class="inline-flex items-center justify-center rounded-[10px] px-2.5 py-1 text-[11px] font-bold whitespace-nowrap"
+                                        :class="
+                                            item.statusPerhitunganFee === 'pending'
+                                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                                                : item.statusInsentif === 'Berinsentif'
+                                                  ? 'bg-[#039202] text-white'
+                                                  : 'bg-[#d30d0d] text-white'
+                                        "
+                                    >
+                                        {{
+                                            item.statusPerhitunganFee === 'pending'
+                                                ? 'Menunggu check-out'
+                                                : item.statusInsentif === 'Berinsentif'
+                                                  ? formatNominalFee(item.nominalInsentif, item.statusPerhitunganFee)
+                                                  : 'Rp 0'
+                                        }}
+                                    </span>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Footer Tabel -->
-                <div
-                    class="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row"
-                >
-                    <p class="text-xs font-semibold text-[#1b2559] sm:text-sm dark:text-slate-300">
+                    <p class="mt-3 text-[11px] font-semibold text-[#687d97] dark:text-slate-400">
                         Menampilkan {{ aktivitasTerbaru.length }} dari
-                        {{ ringkasanDashboard.totalPengajar }} pengajar · Data contoh
+                        {{ ringkasanDashboard.totalPengajar }} pengajar &middot; Sinkron dengan Finance &amp; Monitoring
                     </p>
-                    <button
-                        type="button"
-                        class="spark-tekan h-10 w-full cursor-pointer rounded-full bg-[#075eff] px-6 text-xs font-semibold text-white transition-colors hover:bg-[#0048cb] sm:w-auto sm:text-sm"
-                        @click="bukaMonitoringPengajar"
-                    >
-                        Lihat Selengkapnya
-                    </button>
-                </div>
-            </section>
+                </section>
+            </div>
         </div>
-
-        <!-- Modal Konfigurasi Koordinat & Radius Kantor -->
-        <KonfigurasiMapModal
-            :terbuka="modalKonfigurasiTerbuka"
-            :konfigurasi="konfigurasiMap"
-            @tutup="tutupKonfigurasiMap"
-            @simpan="perbaruiKonfigurasiMap"
-        />
     </LayoutAdmin>
 </template>

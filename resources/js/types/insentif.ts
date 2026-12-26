@@ -1,4 +1,9 @@
-import type { StatusInsentif } from './absensi';
+import type {
+    JenisKegiatanAbsensi,
+    RincianKomponenFee,
+    StatusInsentif,
+    StatusPerhitunganFee,
+} from './absensi';
 
 export interface RiwayatInsentif {
     id: string;
@@ -8,11 +13,15 @@ export interface RiwayatInsentif {
     sekolahId: string;
     namaSekolah: string;
     kelas: string;
+    jenisKegiatan?: JenisKegiatanAbsensi;
     statusInsentif: StatusInsentif;
-    nominal: number;
+    nominal: number | null;
+    statusPerhitunganFee?: StatusPerhitunganFee;
+    rincianFee?: RincianKomponenFee | null;
     jamMasuk: string;
     jamPulang: string;
     catatanSingkat: string;
+    fotoKedaluwarsa?: boolean;
 }
 
 export interface TrenKehadiranBulanan {
@@ -23,4 +32,12 @@ export interface TrenKehadiranBulanan {
         hari: number;
         jumlahHadir: number;
     }[];
+}
+
+export interface TrenKehadiranMuridBulanan {
+    bulan: string;
+    indeksBulan: number;
+    jumlahHadir: number;
+    totalMurid: number;
+    persenHadir: number;
 }

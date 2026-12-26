@@ -58,7 +58,7 @@ export function useRiwayatMengajar() {
 
     const ringkasanStatistik = computed(() => {
         const list = riwayatTerfilter.value;
-        const totalInsentif = list.reduce((acc, item) => acc + item.nominal, 0);
+        const totalInsentif = list.reduce((acc, item) => acc + (item.nominal ?? 0), 0);
         const jumlahBerinsentif = list.filter(
             (i) => i.statusInsentif === 'Berinsentif',
         ).length;

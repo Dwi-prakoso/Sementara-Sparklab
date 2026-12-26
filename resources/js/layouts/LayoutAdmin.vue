@@ -36,7 +36,6 @@ const tabNavigasi: { label: string; rute: RuteSparklab }[] = [
     { label: 'Pengajar', rute: '/admin/pengajar' },
     { label: 'Murid', rute: '/admin/murid' },
     { label: 'Finance', rute: '/admin/finance' },
-    { label: 'Modul', rute: '/admin/modul' },
 ];
 
 function toggleTema(): void {
@@ -75,10 +74,10 @@ function toggleTema(): void {
                     </button>
                 </div>
 
-                <!-- Tengah: Pill Navigasi Putih (5 Menu: Dashboard, Pengajar, Murid, Finance, Modul) -->
+                <!-- Tengah: Pill Navigasi Putih (4 Menu: Dashboard, Pengajar, Murid, Finance) -->
                 <nav
                     aria-label="Navigasi Admin"
-                    class="flex h-[48px] items-center justify-center rounded-full bg-white p-1.5 shadow-[0px_4px_16px_rgba(13,38,82,0.06)] lg:w-[520px] xl:w-[560px] dark:bg-slate-900"
+                    class="flex h-[48px] items-center justify-center rounded-full bg-white p-1.5 shadow-[0px_4px_16px_rgba(13,38,82,0.06)] lg:w-[460px] xl:w-[500px] dark:bg-slate-900"
                 >
                     <button
                         v-for="tab in tabNavigasi"

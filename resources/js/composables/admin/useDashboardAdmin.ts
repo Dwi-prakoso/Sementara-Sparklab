@@ -1,8 +1,6 @@
 import { computed, ref } from 'vue';
-import { toast } from 'vue-sonner';
 import { useNavigasiSparklab } from '@/composables/useNavigasiSparklab';
 import { useStoreSparklab } from '@/composables/useStoreSparklab';
-import type { KonfigurasiMap } from '@/types/konfigurasiMap';
 
 export type ModeWidgetDashboard = 'normal' | 'peta' | 'tren' | 'karyawan';
 
@@ -12,13 +10,12 @@ export function useDashboardAdmin() {
         daftarPengajar,
         daftarAbsensi,
         trenKehadiran,
+        trenKehadiranMurid,
         ringkasanDashboard,
-        simpanKonfigurasiMap,
     } = useStoreSparklab();
     const { navigasiKe } = useNavigasiSparklab();
 
     const modeAktif = ref<ModeWidgetDashboard>('normal');
-    const modalKonfigurasiTerbuka = ref(false);
 
     const jumlahPresensiValid = computed(
         () =>
@@ -27,7 +24,7 @@ export function useDashboardAdmin() {
     );
 
     const totalInsentifHariIni = computed(() =>
-        daftarAbsensi.value.reduce((acc, a) => acc + a.nominalInsentif, 0),
+        daftarAbsensi.value.reduce((acc, a) => acc + (a.nominalInsentif ?? 0), 0),
     );
 
     const ringkasanKonsisten = computed(() => {
@@ -50,31 +47,6 @@ export function useDashboardAdmin() {
         modeAktif.value = modeAktif.value === target ? 'normal' : target;
     }
 
-    function bukaKonfigurasiMap(): void {
-        modalKonfigurasiTerbuka.value = true;
-    }
-
-    function tutupKonfigurasiMap(): void {
-        modalKonfigurasiTerbuka.value = false;
-    }
-
-    function perbaruiKonfigurasiMap(dataBaru: KonfigurasiMap): void {
-        simpanKonfigurasiMap(dataBaru);
-
-        // Sinkronisasi reaktif status radius & nominal insentif pada daftar absensi hari ini
-        for (const item of daftarAbsensi.value) {
-            const dalamRadius = item.jarakKantorMeter <= dataBaru.radiusInsentifMeter;
-            item.statusGps = dalamRadius ? 'Dalam Radius' : 'Di Luar Radius';
-            item.statusInsentif = dalamRadius ? 'Berinsentif' : 'Non-Insentif';
-            item.nominalInsentif = dalamRadius ? dataBaru.nominalInsentifStandar : 0;
-        }
-
-        modalKonfigurasiTerbuka.value = false;
-        toast.success(
-            `Konfigurasi diperbarui: radius ${dataBaru.radiusInsentifMeter} m & insentif Rp ${dataBaru.nominalInsentifStandar.toLocaleString('id-ID')}.`,
-        );
-    }
-
     function bukaMonitoringPengajar(): void {
         navigasiKe('/admin/pengajar');
     }
@@ -84,16 +56,13 @@ export function useDashboardAdmin() {
         daftarPengajar,
         daftarAbsensi,
         trenKehadiran,
+        trenKehadiranMurid,
         ringkasanDashboard: ringkasanKonsisten,
         modeAktif,
-        modalKonfigurasiTerbuka,
         jumlahPresensiValid,
         totalInsentifHariIni,
         aktivitasTerbaru,
         toggleMode,
-        bukaKonfigurasiMap,
-        tutupKonfigurasiMap,
-        perbaruiKonfigurasiMap,
         bukaMonitoringPengajar,
     };
 }

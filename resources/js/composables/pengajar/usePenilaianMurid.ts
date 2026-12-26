@@ -2,6 +2,12 @@ import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import { useNavigasiSparklab } from '@/composables/useNavigasiSparklab';
 import { formatJamSekarang, useStoreSparklab } from '@/composables/useStoreSparklab';
+import {
+    buatUuidUnik,
+    hitungDurasiJam,
+    hitungRincianFeeKonsisten,
+} from '@/lib/formatFee';
+import { evaluasiRadiusKantor } from '@/lib/hitungRadius';
 import type { StatusKehadiranMurid } from '@/types/murid';
 import type { SkorKriteriaMurid } from '@/types/penilaian';
 
@@ -21,6 +27,8 @@ export function usePenilaianMurid() {
     const cariNama = ref('');
     const tabAktif = ref<FilterTabMurid>('semua');
     const modalCheckoutTerbuka = ref(false);
+    const sedangCekGpsCheckout = ref(false);
+    const sedangSubmitCheckout = ref(false);
 
     const daftarSekolahTerpilihIds = computed(() => {
         const ids = [sesiPengajar.value.sekolahUtamaId];
@@ -31,13 +39,15 @@ export function usePenilaianMurid() {
     });
 
     const labelSekolahAktif = computed(() => {
+        if (sesiPengajar.value.jenisKegiatan === 'office_only') {
+            return 'Kantor Pusat SparkLab (Office Only)';
+        }
         const namaList = daftarSekolah.value
             .filter((s) => daftarSekolahTerpilihIds.value.includes(s.id))
             .map((s) => s.nama);
         return namaList.join(' + ') || 'SD Labschool Cibubur';
     });
 
-    // Daftar murid dinamis mengikuti sekolah yang dipilih di Absensi!
     const muridSesuaiSekolah = computed(() =>
         daftarPenilaian.value.filter((p) =>
             daftarSekolahTerpilihIds.value.includes(p.sekolahId),
@@ -99,7 +109,6 @@ export function usePenilaianMurid() {
     }
 
     function simpanPenilaianMurid(): void {
-        // Tandai seluruh murid pada sekolah terpilih sudah tersimpan
         for (const item of muridSesuaiSekolah.value) {
             item.sudahDinilai = true;
         }
@@ -117,14 +126,57 @@ export function usePenilaianMurid() {
         );
     }
 
-    function bukaKameraCheckout(): void {
+    function bacaUlangGpsCheckout(): Promise<void> {
+        return new Promise((resolve) => {
+            if (typeof navigator === 'undefined' || !navigator.geolocation) {
+                resolve();
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const hasil = evaluasiRadiusKantor(
+                        pos.coords.latitude,
+                        pos.coords.longitude,
+                        konfigurasiMap.value,
+                    );
+                    sesiPengajar.value.koordinatTerkini = {
+                        latitude: pos.coords.latitude,
+                        longitude: pos.coords.longitude,
+                        akurasiMeter: Math.round(pos.coords.accuracy),
+                        labelAlamat: konfigurasiMap.value.namaKantor,
+                    };
+                    sesiPengajar.value.jarakKantorMeter = hasil.jarakMeter;
+                    sesiPengajar.value.statusGps = hasil.statusGps;
+                    sesiPengajar.value.statusInsentif = hasil.statusInsentif;
+                    resolve();
+                },
+                () => {
+                    resolve();
+                },
+                { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+            );
+        });
+    }
+
+    async function bukaKameraCheckout(): Promise<void> {
+        if (sedangCekGpsCheckout.value) return;
+
+        if (sesiPengajar.value.adaAbsensiKemarinTertunda) {
+            toast.warning(
+                'Check-out terkunci: absensi kemarin menunggu koreksi Admin.',
+            );
+            return;
+        }
         if (!sesiPengajar.value.sudahCheckIn) {
             toast.warning(
                 'Check-out terkunci: silakan lakukan Check-in terlebih dahulu di halaman Absensi.',
             );
             return;
         }
-        if (!sesiPengajar.value.sudahSimpanPenilaian) {
+        if (
+            sesiPengajar.value.jenisKegiatan === 'school_visit' &&
+            !sesiPengajar.value.sudahSimpanPenilaian
+        ) {
             toast.warning(
                 'Check-out terkunci: klik "Simpan Penilaian Murid" terlebih dahulu sebelum mengambil foto Check-out.',
             );
@@ -134,62 +186,96 @@ export function usePenilaianMurid() {
             toast.info('Sesi mengajar hari ini sudah selesai Check-out.');
             return;
         }
+
+        // WAJIB baca ulang GPS terbaru (maximumAge: 0) sebelum membuka kamera pulang
+        sedangCekGpsCheckout.value = true;
+        toast.info('Memvalidasi ulang koordinat GPS terbaru sebelum Check-out...');
+        await bacaUlangGpsCheckout();
+        sedangCekGpsCheckout.value = false;
+
         modalCheckoutTerbuka.value = true;
     }
 
     function selesaikanCheckout(dataUrlFotoPulang: string): void {
-        const jamPulang = formatJamSekarang();
-        sesiPengajar.value.jamPulang = jamPulang;
-        sesiPengajar.value.sudahCheckOut = true;
-        sesiPengajar.value.dokumentasi.fotoPulang = dataUrlFotoPulang;
-        sesiPengajar.value.dokumentasi.waktuFotoPulang = jamPulang;
+        if (sedangSubmitCheckout.value) return;
+        sedangSubmitCheckout.value = true;
 
-        // Sinkronkan ke monitoring Admin
-        const absensiTerkini = daftarAbsensi.value.find(
-            (a) => a.pengajarId === penggunaAktif.value.pengajarId,
-        );
-        if (absensiTerkini) {
-            absensiTerkini.jamPulang = jamPulang;
-            absensiTerkini.dokumentasi = { ...sesiPengajar.value.dokumentasi };
-        }
+        try {
+            // UUID baru khusus Check-out (berbeda dari uuidCheckIn)
+            sesiPengajar.value.uuidCheckOut = buatUuidUnik();
 
-        // Tambahkan entri baru ke Riwayat Pengajar jika belum ada untuk hari ini
-        const sekarang = new Date();
-        const yyyy = sekarang.getFullYear();
-        const mm = String(sekarang.getMonth() + 1).padStart(2, '0');
-        const dd = String(sekarang.getDate()).padStart(2, '0');
-        const tanggalIsoHariIni = `${yyyy}-${mm}-${dd}`;
-        const tanggalTampilHariIni = `${dd} / ${mm} / ${yyyy}`;
+            const jamPulang = formatJamSekarang();
+            sesiPengajar.value.jamPulang = jamPulang;
+            sesiPengajar.value.sudahCheckOut = true;
+            sesiPengajar.value.dokumentasi.fotoPulang = dataUrlFotoPulang;
+            sesiPengajar.value.dokumentasi.waktuFotoPulang = jamPulang;
 
-        const sudahAdaHariIni = daftarRiwayat.value.some(
-            (r) => r.tanggal === tanggalIsoHariIni,
-        );
-        if (!sudahAdaHariIni) {
+            const durasi = hitungDurasiJam(sesiPengajar.value.jamMasuk, jamPulang);
             const nominal =
                 sesiPengajar.value.statusInsentif === 'Berinsentif'
                     ? konfigurasiMap.value.nominalInsentifStandar
                     : 0;
-            daftarRiwayat.value.unshift({
-                id: `rwy-${Date.now()}`,
-                pengajarId: penggunaAktif.value.pengajarId,
-                tanggal: tanggalIsoHariIni,
-                tanggalTampil: tanggalTampilHariIni,
-                sekolahId: sesiPengajar.value.sekolahUtamaId,
-                namaSekolah: labelSekolahAktif.value,
-                kelas: 'Sesi Hari Ini',
+            const rincianFee = hitungRincianFeeKonsisten({
+                jenisKegiatan: sesiPengajar.value.jenisKegiatan,
                 statusInsentif: sesiPengajar.value.statusInsentif,
-                nominal,
-                jamMasuk: sesiPengajar.value.jamMasuk ?? '08.00',
-                jamPulang,
-                catatanSingkat:
-                    sesiPengajar.value.statusInsentif === 'Berinsentif'
-                        ? 'Check-in valid dalam radius kantor'
-                        : 'Check-in langsung di lokasi sekolah (Non-Insentif)',
+                durasiJam: durasi,
+                nominalTotal: nominal,
             });
-        }
 
-        toast.success(`Check-out berhasil pukul ${jamPulang} WIB! Sesi mengajar selesai.`);
-        navigasiKe('/pengajar/riwayat');
+            const absensiTerkini = daftarAbsensi.value.find(
+                (a) => a.pengajarId === penggunaAktif.value.pengajarId,
+            );
+            if (absensiTerkini) {
+                absensiTerkini.jamPulang = jamPulang;
+                absensiTerkini.nominalInsentif = nominal;
+                absensiTerkini.statusPerhitunganFee = 'calculated';
+                absensiTerkini.rincianFee = rincianFee;
+                absensiTerkini.dokumentasi = { ...sesiPengajar.value.dokumentasi };
+            }
+
+            const sekarang = new Date();
+            const yyyy = sekarang.getFullYear();
+            const mm = String(sekarang.getMonth() + 1).padStart(2, '0');
+            const dd = String(sekarang.getDate()).padStart(2, '0');
+            const tanggalIsoHariIni = `${yyyy}-${mm}-${dd}`;
+            const tanggalTampilHariIni = `${dd} / ${mm} / ${yyyy}`;
+
+            const sudahAdaHariIni = daftarRiwayat.value.some(
+                (r) => r.tanggal === tanggalIsoHariIni,
+            );
+            if (!sudahAdaHariIni) {
+                daftarRiwayat.value.unshift({
+                    id: `rwy-${Date.now()}`,
+                    pengajarId: penggunaAktif.value.pengajarId,
+                    tanggal: tanggalIsoHariIni,
+                    tanggalTampil: tanggalTampilHariIni,
+                    sekolahId: sesiPengajar.value.sekolahUtamaId,
+                    namaSekolah: labelSekolahAktif.value,
+                    kelas:
+                        sesiPengajar.value.jenisKegiatan === 'office_only'
+                            ? 'Tugas Kantor'
+                            : 'Sesi Hari Ini',
+                    jenisKegiatan: sesiPengajar.value.jenisKegiatan,
+                    statusInsentif: sesiPengajar.value.statusInsentif,
+                    nominal,
+                    statusPerhitunganFee: 'calculated',
+                    rincianFee,
+                    jamMasuk: sesiPengajar.value.jamMasuk ?? '08.00',
+                    jamPulang,
+                    catatanSingkat:
+                        sesiPengajar.value.jenisKegiatan === 'office_only'
+                            ? 'Check-out kantor berhasil via Live Camera + GPS.'
+                            : `Penilaian ${muridSesuaiSekolah.value.length} murid selesai & check-out via Live Camera + GPS.`,
+                });
+            }
+
+            toast.success(
+                `Check-out berhasil (${jamPulang} WIB)! Riwayat mengajar telah diperbarui.`,
+            );
+            navigasiKe('/pengajar/riwayat');
+        } finally {
+            sedangSubmitCheckout.value = false;
+        }
     }
 
     return {
@@ -197,6 +283,8 @@ export function usePenilaianMurid() {
         cariNama,
         tabAktif,
         modalCheckoutTerbuka,
+        sedangCekGpsCheckout,
+        sedangSubmitCheckout,
         labelSekolahAktif,
         ringkasanKehadiran,
         muridTerfilter,

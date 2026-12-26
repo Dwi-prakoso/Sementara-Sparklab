@@ -1,9 +1,10 @@
 ﻿<script setup lang="ts">
-import { RefreshCw } from '@lucide/vue';
+import { AlertTriangle, RefreshCw } from '@lucide/vue';
 import { computed, defineAsyncComponent, onMounted } from 'vue';
 import { useNavigasiSparklab } from '@/composables/useNavigasiSparklab';
 import { useStoreSparklab } from '@/composables/useStoreSparklab';
 import LayoutPengajar from '@/layouts/LayoutPengajar.vue';
+import { formatNominalFee } from '@/lib/formatFee';
 import { formatJarakMeter } from '@/lib/hitungRadius';
 import { useBerandaPengajar } from '@/pages/pengajar/beranda/useBerandaPengajar';
 
@@ -118,7 +119,7 @@ const jumlahMuridDinilai = computed(
 );
 
 const totalPendapatanBulanIni = computed(() =>
-    daftarRiwayat.value.reduce((acc, r) => acc + r.nominal, 0),
+    daftarRiwayat.value.reduce((acc, r) => acc + (r.nominal ?? 0), 0),
 );
 </script>
 
@@ -144,32 +145,55 @@ const totalPendapatanBulanIni = computed(() =>
                 <div
                     class="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 shadow-[0px_1px_2px_rgba(0,0,0,0.05)] backdrop-blur-md"
                     :class="
-                        sesiPengajar.sudahCheckOut
-                            ? 'bg-[#8ef8b2]/80 text-[#00210e]'
-                            : sesiPengajar.sudahCheckIn
-                              ? 'bg-[#dee8ff] text-[#0048cb]'
-                              : 'bg-[#ffddba]/80 text-[#2b1700]'
+                        sesiPengajar.adaAbsensiKemarinTertunda
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200'
+                            : sesiPengajar.sudahCheckOut
+                              ? 'bg-[#8ef8b2]/80 text-[#00210e]'
+                              : sesiPengajar.sudahCheckIn
+                                ? 'bg-[#dee8ff] text-[#0048cb]'
+                                : 'bg-[#ffddba]/80 text-[#2b1700]'
                     "
                 >
                     <span
                         class="size-2 rounded-full"
                         :class="
-                            sesiPengajar.sudahCheckOut
-                                ? 'bg-[#006236]'
-                                : sesiPengajar.sudahCheckIn
-                                  ? 'bg-[#0048cb]'
-                                  : 'bg-[#875200]'
+                            sesiPengajar.adaAbsensiKemarinTertunda
+                                ? 'bg-rose-600'
+                                : sesiPengajar.sudahCheckOut
+                                  ? 'bg-[#006236]'
+                                  : sesiPengajar.sudahCheckIn
+                                    ? 'bg-[#0048cb]'
+                                    : 'bg-[#875200]'
                         "
                     />
                     <span class="text-[11px] font-bold tracking-[0.55px] uppercase">
                         {{
-                            sesiPengajar.sudahCheckOut
-                                ? 'SESI SELESAI'
-                                : sesiPengajar.sudahCheckIn
-                                  ? 'SEDANG MENGAJAR'
-                                  : 'SESI BELUM DIMULAI'
+                            sesiPengajar.adaAbsensiKemarinTertunda
+                                ? 'MENUNGGU KOREKSI ADMIN'
+                                : sesiPengajar.sudahCheckOut
+                                  ? 'SESI SELESAI'
+                                  : sesiPengajar.sudahCheckIn
+                                    ? 'SEDANG MENGAJAR'
+                                    : 'SESI BELUM DIMULAI'
                         }}
                     </span>
+                </div>
+            </section>
+
+            <!-- Status Ke-4: Banner Peringatan Jika Absensi Kemarin Belum Selesai -->
+            <section
+                v-if="sesiPengajar.adaAbsensiKemarinTertunda"
+                class="flex items-start gap-3 rounded-[20px] border border-amber-400/60 bg-amber-50 p-4 text-amber-950 shadow-xs dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100"
+            >
+                <AlertTriangle class="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wide">
+                        Absensi Kemarin Belum Selesai
+                    </p>
+                    <p class="mt-0.5 text-xs leading-relaxed opacity-90">
+                        Absensi kemarin belum di-check-out dan sedang menunggu koreksi Admin.
+                        Tombol absensi hari ini terkunci hingga sesi kemarin ditutup.
+                    </p>
                 </div>
             </section>
 
@@ -280,19 +304,18 @@ const totalPendapatanBulanIni = computed(() =>
                     <p
                         class="mt-2.5 text-[32px] leading-[38px] font-bold drop-shadow-[0px_1px_1px_rgba(0,0,0,0.08)]"
                     >
-                        Rp {{ estimasiInsentifHariIni.toLocaleString('id-ID') }}
+                        {{ formatNominalFee(estimasiInsentifHariIni) }}
                     </p>
 
                     <div class="mt-4 border-t border-white/20 pt-3.5">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex min-w-0 items-center gap-1.5">
-                                <img
-                                    src="/images/figma/pgj-modul-book.svg"
-                                    alt=""
-                                    class="size-3.5 shrink-0 brightness-0 invert"
-                                />
                                 <p class="truncate text-[13px] font-medium text-white">
-                                    {{ sekolahAktif?.nama ?? 'SD Labschool Cibubur' }}
+                                    {{
+                                        sesiPengajar.jenisKegiatan === 'office_only'
+                                            ? 'Kantor Pusat SparkLab (Office Only)'
+                                            : (sekolahAktif?.nama ?? 'SD Labschool Cibubur')
+                                    }}
                                 </p>
                             </div>
                             <span class="shrink-0 text-[10px] font-light text-white/90">
@@ -541,7 +564,7 @@ const totalPendapatanBulanIni = computed(() =>
                         </div>
                         <div>
                             <p class="text-[18px] leading-[22px] font-bold text-[#001b3b] dark:text-white">
-                                Rp {{ totalPendapatanBulanIni.toLocaleString('id-ID') }}
+                                {{ formatNominalFee(totalPendapatanBulanIni) }}
                             </p>
                             <p class="mt-0.5 text-[11px] font-medium text-[#006236] dark:text-emerald-400">
                                 Terhitung sistem
@@ -550,41 +573,6 @@ const totalPendapatanBulanIni = computed(() =>
                     </button>
                 </div>
             </section>
-
-            <!-- 7. Kartu Modul Hari Ini (Figma 401:255) -->
-            <button
-                type="button"
-                class="spark-hover-kartu spark-tekan flex w-full cursor-pointer items-center justify-between gap-3 rounded-[24px] bg-white/90 p-4 text-left shadow-[0px_4px_8px_rgba(0,0,0,0.1)] backdrop-blur-md dark:bg-slate-900"
-                @click="bukaHalamanAbsensi"
-            >
-                <div class="flex min-w-0 items-center gap-3">
-                    <div
-                        class="flex size-[48px] shrink-0 items-center justify-center rounded-[16px] bg-[#dee8ff] dark:bg-slate-800"
-                    >
-                        <img
-                            src="/images/figma/pgj-modul-book.svg"
-                            alt=""
-                            class="size-6 object-contain"
-                        />
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-[10px] font-bold tracking-[0.5px] text-[#0048cb] uppercase dark:text-blue-400">
-                            MODUL HARI INI
-                        </p>
-                        <p class="truncate text-[14px] leading-[20px] font-bold text-[#001b3b] dark:text-white">
-                            {{ sekolahAktif?.materiAjar ?? 'Coding Scratch & AI Robotics' }}
-                        </p>
-                        <p class="truncate text-[10px] font-light text-[#687d97] dark:text-slate-400">
-                            {{ sekolahAktif?.modulAktif ?? 'Modul 4: Conditional Logic & Motor Sensors' }}
-                        </p>
-                    </div>
-                </div>
-                <img
-                    src="/images/figma/pgj-arrow-right-circle.svg"
-                    alt=""
-                    class="size-6 shrink-0 opacity-75"
-                />
-            </button>
         </div>
 
         <!-- Modal Kamera Dokumentasi (Mendukung Live Camera & Pilih File khusus Dokumentasi) -->

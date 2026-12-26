@@ -1,8 +1,16 @@
-import { computed, reactive, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import { useStoreSparklab } from '@/composables/useStoreSparklab';
-
-export type StatusPerhitunganFee = 'calculated' | 'pending' | 'missing';
+import {
+    formatLabelDurasi,
+    formatNominalFee,
+    hitungDurasiJam,
+    hitungRincianFeeKonsisten,
+} from '@/lib/formatFee';
+import type {
+    JenisKegiatanAbsensi,
+    StatusPerhitunganFee,
+} from '@/types/absensi';
 
 export interface ItemRekapFinance {
     id: string;
@@ -10,11 +18,12 @@ export interface ItemRekapFinance {
     namaPengajar: string;
     statusAktifPengajar: 'Aktif' | 'Nonaktif';
     tanggal: string;
-    jenisKegiatan: 'school_visit' | 'office_only';
+    jenisKegiatan: JenisKegiatanAbsensi;
     namaSekolah: string;
     jamMasuk: string | null;
     jamPulang: string | null;
     durasiJam: number;
+    labelDurasi: string;
     feeMengajar: number;
     feeDurasi: number;
     feeTransport: number;
@@ -24,102 +33,85 @@ export interface ItemRekapFinance {
     jarakKantorMeter: number;
 }
 
-function hitungDurasiJam(jamMasuk: string | null, jamPulang: string | null): number {
-    if (!jamMasuk || !jamPulang) return 0;
-    const [h1, m1] = jamMasuk.replace(':', '.').split('.').map(Number);
-    const [h2, m2] = jamPulang.replace(':', '.').split('.').map(Number);
-    if ([h1, m1, h2, m2].some((v) => Number.isNaN(v))) return 0;
-    const menit = Math.max(0, h2 * 60 + m2 - (h1 * 60 + m1));
-    return Math.round((menit / 60) * 10) / 10;
-}
-
 export function useFinanceAdmin() {
-    const {
-        daftarAbsensi,
-        daftarPengajar,
-        konfigurasiMap,
-        simpanKonfigurasiMap,
-    } = useStoreSparklab();
+    const { daftarAbsensi, daftarPengajar, konfigurasiMap } = useStoreSparklab();
 
     const cariPengajar = ref('');
     const tanggalMulai = ref('');
     const tanggalSelesai = ref('');
     const filterStatus = ref<'semua' | StatusPerhitunganFee>('semua');
 
-    // Parameter tarif keuangan (terpusat di halaman Finance)
-    const tarifPerJam = ref(10000);
-    const tarifPerSekolah = ref(50000);
-    const formParameter = reactive({
-        radiusInsentifMeter: konfigurasiMap.value.radiusInsentifMeter,
-        nominalInsentifStandar: konfigurasiMap.value.nominalInsentifStandar,
-        tarifPerJam: tarifPerJam.value,
-        tarifPerSekolah: tarifPerSekolah.value,
-    });
-
     const daftarRekapFinance = computed<ItemRekapFinance[]>(() =>
         daftarAbsensi.value.map((absen) => {
             const pengajar = daftarPengajar.value.find(
                 (p) => p.id === absen.pengajarId,
             );
+            const jenisKegiatan: JenisKegiatanAbsensi =
+                absen.jenisKegiatan ?? 'school_visit';
             const sudahPulang = Boolean(absen.jamPulang);
             const durasiJam = hitungDurasiJam(absen.jamMasuk, absen.jamPulang);
-            const jenisKegiatan: 'school_visit' | 'office_only' =
-                absen.namaSekolah && absen.namaSekolah !== '-'
-                    ? 'school_visit'
-                    : 'office_only';
+            const labelDurasi = formatLabelDurasi(absen.jamMasuk, absen.jamPulang);
 
-            if (!sudahPulang) {
+            const statusPerhitungan: StatusPerhitunganFee =
+                absen.statusPerhitunganFee ??
+                (!sudahPulang
+                    ? 'pending'
+                    : absen.nominalInsentif === null
+                      ? 'missing'
+                      : 'calculated');
+
+            const statusAktifPengajar: 'Aktif' | 'Nonaktif' =
+                pengajar?.statusAktif === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+
+            if (statusPerhitungan === 'pending' || statusPerhitungan === 'missing') {
                 return {
                     id: absen.id,
                     kodePegawai: absen.kodePegawai,
                     namaPengajar: absen.namaPengajar,
-                    statusAktifPengajar:
-                        pengajar?.statusAktif === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+                    statusAktifPengajar,
                     tanggal: absen.tanggal,
                     jenisKegiatan,
                     namaSekolah: absen.namaSekolah,
                     jamMasuk: absen.jamMasuk,
                     jamPulang: absen.jamPulang,
-                    durasiJam: 0,
+                    durasiJam,
+                    labelDurasi,
                     feeMengajar: 0,
                     feeDurasi: 0,
                     feeTransport: 0,
                     totalFee: null,
-                    statusPerhitungan: 'pending',
+                    statusPerhitungan,
                     statusGps: absen.statusGps,
                     jarakKantorMeter: absen.jarakKantorMeter,
                 };
             }
 
-            const feeMengajar =
-                jenisKegiatan === 'school_visit' ? tarifPerSekolah.value : 0;
-            const feeDurasi = Math.round(durasiJam * tarifPerJam.value);
-            const feeTransport =
-                absen.statusInsentif === 'Berinsentif'
-                    ? Math.max(
-                          0,
-                          konfigurasiMap.value.nominalInsentifStandar -
-                              feeMengajar -
-                              feeDurasi,
-                      )
-                    : 0;
+            // Sinkron 100% dengan Dashboard & Monitoring: Non-Insentif = Rp 0, office_only -> mengajar Rp 0
+            const rincian =
+                absen.rincianFee ??
+                hitungRincianFeeKonsisten({
+                    jenisKegiatan,
+                    statusInsentif: absen.statusInsentif,
+                    durasiJam,
+                    nominalTotal: absen.nominalInsentif,
+                });
 
             return {
                 id: absen.id,
                 kodePegawai: absen.kodePegawai,
                 namaPengajar: absen.namaPengajar,
-                statusAktifPengajar:
-                    pengajar?.statusAktif === 'Nonaktif' ? 'Nonaktif' : 'Aktif',
+                statusAktifPengajar,
                 tanggal: absen.tanggal,
                 jenisKegiatan,
                 namaSekolah: absen.namaSekolah,
                 jamMasuk: absen.jamMasuk,
                 jamPulang: absen.jamPulang,
                 durasiJam,
-                feeMengajar,
-                feeDurasi,
-                feeTransport,
-                totalFee: feeMengajar + feeDurasi + feeTransport,
+                labelDurasi,
+                feeMengajar: rincian?.mengajar ?? 0,
+                feeDurasi: rincian?.durasi ?? 0,
+                feeTransport: rincian?.transport ?? 0,
+                totalFee: absen.nominalInsentif,
                 statusPerhitungan: 'calculated',
                 statusGps: absen.statusGps,
                 jarakKantorMeter: absen.jarakKantorMeter,
@@ -172,37 +164,6 @@ export function useFinanceAdmin() {
         };
     });
 
-    function simpanParameterFinance(): void {
-        tarifPerJam.value = Math.max(0, Number(formParameter.tarifPerJam) || 0);
-        tarifPerSekolah.value = Math.max(
-            0,
-            Number(formParameter.tarifPerSekolah) || 0,
-        );
-
-        const radiusBaru = Math.max(5, Number(formParameter.radiusInsentifMeter) || 5);
-        const nominalBaru = Math.max(
-            0,
-            Number(formParameter.nominalInsentifStandar) || 0,
-        );
-
-        simpanKonfigurasiMap({
-            ...konfigurasiMap.value,
-            radiusInsentifMeter: radiusBaru,
-            nominalInsentifStandar: nominalBaru,
-        });
-
-        for (const item of daftarAbsensi.value) {
-            const dalamRadius = item.jarakKantorMeter <= radiusBaru;
-            item.statusGps = dalamRadius ? 'Dalam Radius' : 'Di Luar Radius';
-            item.statusInsentif = dalamRadius ? 'Berinsentif' : 'Non-Insentif';
-            item.nominalInsentif = dalamRadius ? nominalBaru : 0;
-        }
-
-        toast.success(
-            `Parameter finance diperbarui (Insentif standar Rp ${nominalBaru.toLocaleString('id-ID')}, radius ${radiusBaru} m).`,
-        );
-    }
-
     function resetFilter(): void {
         cariPengajar.value = '';
         tanggalMulai.value = '';
@@ -220,27 +181,29 @@ export function useFinanceAdmin() {
         const header = [
             'Kode Pegawai',
             'Nama Pengajar',
+            'Status Pengajar',
             'Tanggal',
             'Jenis Kegiatan',
-            'Sekolah',
-            'Durasi (Jam)',
+            'Sekolah / Lokasi',
+            'Durasi',
             'Fee Mengajar (Rp)',
             'Fee Durasi (Rp)',
             'Fee Transport (Rp)',
-            'Total Fee (Rp)',
+            'Total Fee',
             'Status Perhitungan',
         ];
         const baris = list.map((item) => [
             item.kodePegawai,
             `"${item.namaPengajar.replace(/"/g, '""')}"`,
+            item.statusAktifPengajar,
             item.tanggal,
             item.jenisKegiatan,
             `"${item.namaSekolah.replace(/"/g, '""')}"`,
-            String(item.durasiJam),
+            `"${item.labelDurasi}"`,
             String(item.feeMengajar),
             String(item.feeDurasi),
             String(item.feeTransport),
-            item.totalFee === null ? 'Menunggu Check-out' : String(item.totalFee),
+            `"${formatNominalFee(item.totalFee, item.statusPerhitungan)}"`,
             item.statusPerhitungan,
         ]);
 
@@ -260,14 +223,13 @@ export function useFinanceAdmin() {
     }
 
     return {
+        konfigurasiMap,
         cariPengajar,
         tanggalMulai,
         tanggalSelesai,
         filterStatus,
-        formParameter,
         rekapTerfilter,
         ringkasanFinance,
-        simpanParameterFinance,
         resetFilter,
         unduhRekapFinanceCsv,
     };

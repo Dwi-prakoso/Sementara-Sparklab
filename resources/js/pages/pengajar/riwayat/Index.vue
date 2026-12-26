@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent } from 'vue';
 import ItemRiwayatMengajar from '@/components/repetitif/ItemRiwayatMengajar.vue';
 import { useNavigasiSparklab } from '@/composables/useNavigasiSparklab';
 import LayoutPengajar from '@/layouts/LayoutPengajar.vue';
+import { formatNominalFee } from '@/lib/formatFee';
 import {
     useRiwayatMengajar,
     type FilterPilRiwayat,
@@ -163,7 +164,7 @@ const opsiPil = computed<{ nilai: FilterPilRiwayat; label: string }[]>(() => [
                         />
                     </div>
                     <p class="text-[19px] leading-[22px] font-bold">
-                        Rp {{ ringkasanStatistik.totalInsentif.toLocaleString('id-ID') }}
+                        {{ formatNominalFee(ringkasanStatistik.totalInsentif) }}
                     </p>
                 </div>
 
@@ -176,7 +177,7 @@ const opsiPil = computed<{ nilai: FilterPilRiwayat; label: string }[]>(() => [
                         <span class="size-2 rounded-full bg-white" />
                     </div>
                     <p class="text-[19px] leading-[22px] font-bold">
-                        Rp {{ ringkasanStatistik.estimasiPending.toLocaleString('id-ID') }}
+                        {{ formatNominalFee(ringkasanStatistik.estimasiPending) }}
                     </p>
                 </div>
 

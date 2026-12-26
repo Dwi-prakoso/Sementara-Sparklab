@@ -7,7 +7,6 @@ export type RuteSparklab =
     | '/admin/pengajar'
     | '/admin/murid'
     | '/admin/finance'
-    | '/admin/modul'
     | '/pengajar/beranda'
     | '/pengajar/absensi'
     | '/pengajar/murid'
@@ -20,7 +19,6 @@ const daftarRuteValid: RuteSparklab[] = [
     '/admin/pengajar',
     '/admin/murid',
     '/admin/finance',
-    '/admin/modul',
     '/pengajar/beranda',
     '/pengajar/absensi',
     '/pengajar/murid',

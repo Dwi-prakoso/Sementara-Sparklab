@@ -17,9 +17,6 @@ const PenilaianMuridAdmin = defineAsyncComponent(
 const FinanceAdmin = defineAsyncComponent(
     () => import('@/pages/admin/finance/Index.vue'),
 );
-const ModulOperasionalAdmin = defineAsyncComponent(
-    () => import('@/pages/admin/modul/Index.vue'),
-);
 const BerandaPengajar = defineAsyncComponent(
     () => import('@/pages/pengajar/beranda/Index.vue'),
 );
@@ -44,7 +41,6 @@ const petaHalaman: Record<RuteSparklab, unknown> = {
     '/admin/pengajar': MonitoringPengajarAdmin,
     '/admin/murid': PenilaianMuridAdmin,
     '/admin/finance': FinanceAdmin,
-    '/admin/modul': ModulOperasionalAdmin,
     '/pengajar/beranda': BerandaPengajar,
     '/pengajar/absensi': AbsensiPengajar,
     '/pengajar/murid': MuridPengajar,
@@ -58,7 +54,6 @@ const judulRute: Record<RuteSparklab, string> = {
     '/admin/pengajar': 'Monitoring Pengajar · SparkLab',
     '/admin/murid': 'Penilaian Murid · SparkLab',
     '/admin/finance': 'Finance & Insentif · SparkLab',
-    '/admin/modul': 'Modul & Operasional · SparkLab',
     '/pengajar/beranda': 'Beranda Pengajar · SparkLab',
     '/pengajar/absensi': 'Absensi & Check-in · SparkLab',
     '/pengajar/murid': 'Daftar & Penilaian Murid · SparkLab',

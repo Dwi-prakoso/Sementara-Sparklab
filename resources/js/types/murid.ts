@@ -9,4 +9,13 @@ export interface Murid {
     namaSekolah: string;
     kelas: string;
     kehadiranPersen: number;
+    aktif?: boolean;
+}
+
+export interface MasterKelas {
+    id: string;
+    sekolahId: string;
+    namaSekolah: string;
+    namaKelas: string;
+    aktif: boolean;
 }

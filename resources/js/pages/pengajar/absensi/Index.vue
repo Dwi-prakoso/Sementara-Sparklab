@@ -1,5 +1,14 @@
 ﻿<script setup lang="ts">
-import { ArrowRight, Camera, CheckCircle2, RefreshCw, Upload } from '@lucide/vue';
+import {
+    AlertTriangle,
+    ArrowRight,
+    Building2,
+    Camera,
+    CheckCircle2,
+    LogOut,
+    RefreshCw,
+    Upload,
+} from '@lucide/vue';
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import PemilihSekolah from '@/components/repetitif/PemilihSekolah.vue';
@@ -17,16 +26,21 @@ const {
     daftarSekolah,
     sesiPengajar,
     sedangCekGps,
+    sedangSubmitCheckIn,
+    sedangCekGpsCheckout,
+    sedangSubmitCheckout,
     pesanGps,
     modalKameraTerbuka,
     targetKamera,
     judulModalKamera,
     facingModeKamera,
+    pilihJenisKegiatan,
     pilihSekolahUtama,
     pilihSekolahKedua,
     pilihModaTransportasi,
     cekOpenGps,
     bukaKamera,
+    bukaKameraCheckoutKantor,
     tanganiFotoTersimpan,
     simpanCheckIn,
     lanjutKePenilaianMurid,
@@ -117,16 +131,35 @@ onMounted(() => {
                 </h1>
             </section>
 
+            <!-- Status Ke-4: Banner Peringatan Jika Absensi Kemarin Belum Selesai / Menunggu Koreksi Admin -->
+            <section
+                v-if="sesiPengajar.adaAbsensiKemarinTertunda"
+                class="flex items-start gap-3 rounded-[20px] border border-amber-400/60 bg-amber-50 p-4 text-amber-950 shadow-xs dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-100"
+            >
+                <AlertTriangle class="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wide">
+                        Absensi Kemarin Menunggu Koreksi Admin
+                    </p>
+                    <p class="mt-0.5 text-xs leading-relaxed opacity-90">
+                        Sesi kemarin belum selesai Check-out sehingga Check-in hari ini terkunci
+                        sementara sampai Admin menutup &amp; mengoreksi jam absensi kemarin.
+                    </p>
+                </div>
+            </section>
+
             <!-- 2. Blue Gradient Assignment Setup Card (Figma 428:287) -->
             <section
                 class="spark-pengajar-setup-biru rounded-[24px] border border-[#dee8ff]/60 p-4"
             >
                 <PemilihSekolah
                     :daftar-sekolah="daftarSekolah"
+                    :jenis-kegiatan="sesiPengajar.jenisKegiatan"
                     :sekolah-utama-id="sesiPengajar.sekolahUtamaId"
                     :sekolah-kedua-id="sesiPengajar.sekolahKeduaId"
                     :moda-transportasi="sesiPengajar.modaTransportasi"
                     :pada-latar-biru="true"
+                    @update:jenis-kegiatan="pilihJenisKegiatan"
                     @update:sekolah-utama-id="pilihSekolahUtama"
                     @update:sekolah-kedua-id="pilihSekolahKedua"
                     @update:moda-transportasi="pilihModaTransportasi"
@@ -328,24 +361,76 @@ onMounted(() => {
                 </div>
             </section>
 
-            <!-- 5. Final Submission CTA (Figma 401:472 — Black Rounded Button) -->
+            <!-- 5. Final Submission CTA (Loading Anti-Dobel Klik + Kunci Status Ke-4) -->
             <div v-if="!sesiPengajar.sudahCheckIn" class="flex flex-col gap-2.5">
                 <button
                     type="button"
-                    class="spark-tekan flex w-full cursor-pointer items-center justify-center rounded-[20px] bg-black p-4 text-center text-[16px] leading-[22px] font-normal tracking-[-0.16px] text-white shadow-[0px_4px_4px_rgba(0,0,0,0.33)] transition-colors hover:bg-[#001b3b]"
+                    :disabled="sedangSubmitCheckIn || sesiPengajar.adaAbsensiKemarinTertunda"
+                    class="spark-tekan flex min-h-[54px] w-full cursor-pointer items-center justify-center rounded-[20px] bg-black p-4 text-center text-[15px] leading-[22px] font-semibold tracking-[-0.16px] text-white shadow-[0px_4px_4px_rgba(0,0,0,0.33)] transition-colors hover:bg-[#001b3b] disabled:cursor-not-allowed disabled:opacity-50"
                     @click="simpanCheckIn"
                 >
-                    Simpan Check-in &amp; Lanjut ke Dokumentasi
+                    <template v-if="sesiPengajar.adaAbsensiKemarinTertunda">
+                        Check-in Terkunci (Menunggu Koreksi Admin)
+                    </template>
+                    <template v-else-if="sedangSubmitCheckIn">
+                        Menyimpan Check-in...
+                    </template>
+                    <template v-else-if="sesiPengajar.jenisKegiatan === 'office_only'">
+                        Simpan Check-in Kantor (Office Only)
+                    </template>
+                    <template v-else>
+                        Simpan Check-in &amp; Lanjut ke Dokumentasi
+                    </template>
                 </button>
                 <p class="text-center text-[12px] font-light text-[#080808] dark:text-slate-400">
-                    Data kehadiran tersinkronisasi otomatis dengan modul insentif SparkLab.
+                    Data kehadiran dilengkapi UUID unik anti-dobel &amp; tersinkronisasi ke insentif SparkLab.
                 </p>
             </div>
 
-            <!-- 6. Alur 2 Foto Dokumentasi (Aktif Setelah Check-in) -->
+            <!-- 6A. Mode Office Only: Check-out Langsung Tanpa Penilaian Murid -->
             <Transition name="spark-lipat">
                 <section
-                    v-if="sesiPengajar.sudahCheckIn"
+                    v-if="sesiPengajar.sudahCheckIn && sesiPengajar.jenisKegiatan === 'office_only'"
+                    class="spark-glass flex flex-col gap-4 rounded-[24px] border border-[#075eff]/35 p-5 shadow-md"
+                >
+                    <div class="flex items-center gap-3 text-[#0048cb] dark:text-blue-400">
+                        <div class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#e8f0ff] dark:bg-blue-500/20">
+                            <Building2 class="size-5" />
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-bold text-[#001b3b] dark:text-white">
+                                Check-in Kantor Aktif ({{ sesiPengajar.jamMasuk }} WIB)
+                            </h2>
+                            <p class="text-xs text-[#687d97] dark:text-slate-400">
+                                Kegiatan <strong>Office Only</strong> tidak memerlukan foto sekolah maupun penilaian murid.
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        :disabled="sedangCekGpsCheckout || sedangSubmitCheckout || sesiPengajar.sudahCheckOut"
+                        class="spark-tekan flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-[18px] bg-[#0048cb] px-5 py-3.5 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#075eff] disabled:cursor-not-allowed disabled:opacity-55"
+                        @click="bukaKameraCheckoutKantor"
+                    >
+                        <LogOut class="size-4" />
+                        <span v-if="sesiPengajar.sudahCheckOut">
+                            Sesi Kantor Selesai ({{ sesiPengajar.jamPulang }} WIB)
+                        </span>
+                        <span v-else-if="sedangCekGpsCheckout">
+                            Memvalidasi GPS Terbaru...
+                        </span>
+                        <span v-else>
+                            Check-out Kantor Sekarang (GPS + Live Camera)
+                        </span>
+                    </button>
+                </section>
+            </Transition>
+
+            <!-- 6B. Alur 2 Foto Dokumentasi (Aktif Setelah Check-in Khusus Mengajar Sekolah) -->
+            <Transition name="spark-lipat">
+                <section
+                    v-if="sesiPengajar.sudahCheckIn && sesiPengajar.jenisKegiatan === 'school_visit'"
                     class="spark-glass flex flex-col gap-4 rounded-[24px] border border-emerald-500/35 p-4 shadow-md"
                 >
                     <div class="flex items-center gap-2 text-[#006236] dark:text-emerald-400">
@@ -456,12 +541,12 @@ onMounted(() => {
             </Transition>
         </div>
 
-        <!-- Check-in: izinkanUploadFile = false (Live Camera Only); Dokumentasi: izinkanUploadFile = true -->
+        <!-- Check-in & Check-out Kantor: WAJIB Live Camera Only (izinkanUploadFile = false); Dokumentasi: izinkanUploadFile = true -->
         <KameraLiveModal
             :terbuka="modalKameraTerbuka"
             :judul="judulModalKamera"
             :facing-mode-awal="facingModeKamera"
-            :izinkan-upload-file="targetKamera !== 'checkin'"
+            :izinkan-upload-file="targetKamera !== 'checkin' && targetKamera !== 'checkoutKantor'"
             @tutup="modalKameraTerbuka = false"
             @foto-tersimpan="tanganiFotoTersimpan"
         />

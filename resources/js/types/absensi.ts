@@ -6,6 +6,29 @@ export type StatusGps = 'Dalam Radius' | 'Di Luar Radius' | 'Menunggu GPS' | 'Iz
 
 export type StatusInsentif = 'Berinsentif' | 'Non-Insentif';
 
+export type JenisKegiatanAbsensi = 'school_visit' | 'office_only';
+
+export type StatusPerhitunganFee = 'calculated' | 'pending' | 'missing';
+
+export interface RincianKomponenFee {
+    mengajar: number;
+    durasi: number;
+    transport: number;
+}
+
+export interface RiwayatKoreksiAbsensi {
+    id: string;
+    namaAdmin: string;
+    waktuKoreksi: string;
+    alasan: string;
+    jamMasukSebelum: string | null;
+    jamPulangSebelum: string | null;
+    jamMasukSesudah: string;
+    jamPulangSesudah: string;
+    feeSebelum: number | null;
+    feeSesudah: number | null;
+}
+
 export interface KoordinatGps {
     latitude: number;
     longitude: number;
@@ -20,6 +43,7 @@ export interface DokumentasiFotoAbsensi {
     waktuFotoPulang: string | null;
     fotoKegiatanBelajar: string | null;
     fotoLokasiSekolah: string | null;
+    fotoKedaluwarsa?: boolean;
 }
 
 export interface CatatanAbsensiPengajar {
@@ -35,15 +59,19 @@ export interface CatatanAbsensiPengajar {
     tanggal: string; // YYYY-MM-DD
     jamMasuk: string | null; // contoh: "08.15"
     jamPulang: string | null; // contoh: "11.30"
+    jenisKegiatan?: JenisKegiatanAbsensi;
     statusKehadiran: StatusKehadiranPengajar;
     statusGps: StatusGps;
     jarakKantorMeter: number;
     statusInsentif: StatusInsentif;
-    nominalInsentif: number;
+    nominalInsentif: number | null;
+    statusPerhitunganFee?: StatusPerhitunganFee;
+    rincianFee?: RincianKomponenFee | null;
     modaTransportasi: ModaTransportasi;
     koordinat: KoordinatGps;
     jumlahMuridDinilai: number;
     dokumentasi: DokumentasiFotoAbsensi;
+    riwayatKoreksi?: RiwayatKoreksiAbsensi[];
 }
 
 export interface SesiAktifPengajar {
@@ -51,6 +79,10 @@ export interface SesiAktifPengajar {
     sudahDokumentasi: boolean;
     sudahSimpanPenilaian: boolean;
     sudahCheckOut: boolean;
+    jenisKegiatan: JenisKegiatanAbsensi;
+    uuidCheckIn: string | null;
+    uuidCheckOut: string | null;
+    adaAbsensiKemarinTertunda: boolean;
     sekolahUtamaId: string;
     sekolahKeduaId: string | null;
     modaTransportasi: ModaTransportasi;
